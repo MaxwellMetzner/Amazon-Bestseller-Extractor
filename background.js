@@ -2,7 +2,8 @@
 (() => {
     const manifest = chrome.runtime.getManifest();
     const CONTENT_SCRIPT_HOST_PATTERN = /^\*:\/\/([^/]+)\/\*$/;
-    const BADGE_BACKGROUND_COLOR = manifest.action?.default_badge_background_color ?? '#FF0000';
+    const PRODUCT_PATHS = ['/dp/', '/gp/product/'];
+    const BADGE_BACKGROUND_COLOR = manifest.action?.default_badge_background_color ?? '#4F46E5';
     const tabState = new Map();
     function isRecordValue(value) {
         return typeof value === 'object' && value !== null;
@@ -29,25 +30,41 @@
         const amazonHosts = getSupportedAmazonHosts();
         chrome.action.disable();
         chrome.declarativeContent.onPageChanged.removeRules(undefined, () => {
-            const rules = amazonHosts.map((host) => ({
+            const rules = amazonHosts.flatMap((host) => PRODUCT_PATHS.map((path) => ({
                 conditions: [
                     new chrome.declarativeContent.PageStateMatcher({
                         pageUrl: {
                             hostEquals: host,
+                            pathContains: path,
                             schemes: ['http', 'https']
                         }
                     })
                 ],
                 actions: [new chrome.declarativeContent.ShowAction()]
-            }));
+            })));
             if (rules.length > 0) {
                 chrome.declarativeContent.onPageChanged.addRules(rules);
             }
         });
     }
+    function formatBadgeRank(rank) {
+        if (rank < 1000) {
+            return String(rank);
+        }
+        if (rank < 10_000) {
+            return `${(rank / 1000).toFixed(1).replace('.0', '')}K`;
+        }
+        if (rank < 1_000_000) {
+            return `${Math.floor(rank / 1000)}K`;
+        }
+        if (rank < 10_000_000) {
+            return `${(rank / 1_000_000).toFixed(1).replace('.0', '')}M`;
+        }
+        return `${Math.floor(rank / 1_000_000)}M`;
+    }
     function setBadge(tabId, isVisible, lowestRank = null) {
         if (isVisible) {
-            const badgeText = lowestRank === null ? ' ' : String(lowestRank);
+            const badgeText = lowestRank === null ? ' ' : formatBadgeRank(lowestRank);
             chrome.action.setBadgeText({
                 text: badgeText,
                 tabId

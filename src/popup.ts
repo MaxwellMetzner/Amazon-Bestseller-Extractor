@@ -1,15 +1,9 @@
 ((): void => {
-  const THEMES = ['amazon', 'dark', 'slate'] as const;
-  type ThemeName = (typeof THEMES)[number];
-  const DEFAULT_THEME: ThemeName = 'amazon';
-  const THEME_STORAGE_KEY = 'bsr_theme';
-  const GET_BSR_DATA_REQUEST: GetBsrDataRequest = { type: 'GET_BSR_DATA' };
-
-  const THEME_LABELS: Record<ThemeName, string> = {
-    amazon: 'Amazon',
-    dark: 'Dark',
-    slate: 'Slate'
+  const GET_BSR_DATA_REQUEST: GetBsrDataRequest = {
+    type: 'GET_BSR_DATA',
+    refresh: true
   };
+  const LOW_CONFIDENCE_RATING_COUNT = 50;
 
   function isRecordValue(value: unknown): value is Record<string, unknown> {
     return typeof value === 'object' && value !== null;
@@ -19,9 +13,25 @@
     return (
       isRecordValue(value) &&
       typeof value.rank === 'string' &&
+      typeof value.rankValue === 'number' &&
       typeof value.category === 'string' &&
-      typeof value.href === 'string' &&
-      typeof value.anchorText === 'string'
+      (typeof value.href === 'string' || value.href === null)
+    );
+  }
+
+  function isReviewSummary(value: unknown): value is BsrReviewSummary {
+    return (
+      isRecordValue(value) &&
+      typeof value.rating === 'number' &&
+      typeof value.ratingCount === 'number'
+    );
+  }
+
+  function isOfferSummary(value: unknown): value is BsrOfferSummary {
+    return (
+      isRecordValue(value) &&
+      (typeof value.soldBy === 'string' || value.soldBy === null) &&
+      (typeof value.shipsFrom === 'string' || value.shipsFrom === null)
     );
   }
 
@@ -31,145 +41,235 @@
       typeof value.isAmazonProductPage === 'boolean' &&
       typeof value.pageUrl === 'string' &&
       Array.isArray(value.links) &&
-      value.links.every(isBsrLink)
+      value.links.every(isBsrLink) &&
+      (isReviewSummary(value.review) || value.review === null) &&
+      (isOfferSummary(value.offer) || value.offer === null) &&
+      (value.source === 'live-page' || value.source === 'page-source' || value.source === null) &&
+      typeof value.scannedAt === 'number'
     );
   }
 
-  function isThemeName(value: string | null): value is ThemeName {
-    return value === 'amazon' || value === 'dark' || value === 'slate';
+  function getAsin(amazonUrl: string): string | null {
+    return amazonUrl.match(/\/(?:dp|gp\/product)\/([A-Z0-9]{10})(?:[/?]|$)/i)?.[1]?.toUpperCase() ?? null;
   }
 
   function getCamelCamelCamelUrl(amazonUrl: string): string | null {
-    const match = amazonUrl.match(/(?:\/dp\/|\/gp\/product\/)([A-Z0-9]{10})(?:[/?]|$)/i);
-    if (match === null) {
-      return null;
-    }
-
-    const asin = match[1];
-    if (asin === undefined) {
-      return null;
-    }
-
-    return `https://camelcamelcamel.com/product/${asin.toUpperCase()}`;
+    const asin = getAsin(amazonUrl);
+    return asin === null ? null : `https://camelcamelcamel.com/product/${asin}`;
   }
 
-  function applyTheme(theme: ThemeName): void {
-    document.body.setAttribute('data-theme', theme);
-
-    const toggleButton = document.getElementById('theme-toggle');
-    if (toggleButton instanceof HTMLButtonElement) {
-      toggleButton.textContent = THEME_LABELS[theme];
+  function setText(id: string, value: string): void {
+    const element = document.getElementById(id);
+    if (element !== null) {
+      element.textContent = value;
     }
-
-    localStorage.setItem(THEME_STORAGE_KEY, theme);
   }
 
-  function applySavedTheme(): void {
-    const savedTheme = localStorage.getItem(THEME_STORAGE_KEY);
-    applyTheme(isThemeName(savedTheme) ? savedTheme : DEFAULT_THEME);
-  }
-
-  function wireThemeToggle(): void {
-    const toggleButton = document.getElementById('theme-toggle');
-    if (!(toggleButton instanceof HTMLButtonElement)) {
+  function renderStatus(message: string, state: 'loading' | 'empty' | 'error'): void {
+    const status = document.getElementById('status');
+    if (!(status instanceof HTMLElement)) {
       return;
     }
 
-    toggleButton.addEventListener('click', () => {
-      const currentTheme = document.body.getAttribute('data-theme');
-      const currentIndex = isThemeName(currentTheme) ? THEMES.indexOf(currentTheme) : 0;
-      const nextTheme = THEMES[(currentIndex + 1) % THEMES.length] ?? DEFAULT_THEME;
-      applyTheme(nextTheme);
-    });
+    status.hidden = false;
+    status.dataset.state = state;
+    status.textContent = message;
   }
 
-  function renderLinks(container: HTMLElement, links: BsrLink[], pageUrl: string): void {
-    const fragment = document.createDocumentFragment();
-    let visibleLinkCount = 0;
+  function renderLinks(links: BsrLink[]): void {
+    const container = document.getElementById('links');
+    if (!(container instanceof HTMLElement)) {
+      return;
+    }
 
+    const fragment = document.createDocumentFragment();
     for (const link of links) {
-      if (link.href === pageUrl || link.href.length === 0) {
-        continue;
+      const row = link.href === null ? document.createElement('div') : document.createElement('a');
+      const rank = document.createElement('span');
+      const category = document.createElement('span');
+
+      row.className = 'rank-row';
+      row.setAttribute('role', 'listitem');
+      if (row instanceof HTMLAnchorElement) {
+        row.href = link.href ?? '';
+        row.target = '_blank';
+        row.rel = 'noopener noreferrer';
+        row.title = `Open ${link.category} Best Sellers`;
       }
 
-      const card = document.createElement('a');
-      const rank = document.createElement('span');
-
-      card.className = 'link-card';
-      card.href = link.href;
-      card.target = '_blank';
-      card.rel = 'noopener noreferrer';
-
-      rank.className = 'rank';
+      rank.className = 'rank-value';
       rank.textContent = link.rank;
+      category.className = 'rank-category';
+      category.textContent = link.category;
+      row.append(rank, category);
 
-      card.append(rank, document.createTextNode(` in ${link.category} (${link.anchorText})`));
-      fragment.appendChild(card);
-      visibleLinkCount += 1;
-    }
+      if (row instanceof HTMLAnchorElement) {
+        const arrow = document.createElement('span');
+        arrow.className = 'row-arrow';
+        arrow.setAttribute('aria-hidden', 'true');
+        arrow.textContent = '↗';
+        row.appendChild(arrow);
+      }
 
-    if (visibleLinkCount === 0) {
-      container.textContent = 'No Best Sellers Rank links found.';
-      return;
+      fragment.appendChild(row);
     }
 
     container.replaceChildren(fragment);
   }
 
-  function renderCamelLink(container: HTMLElement, pageUrl: string): void {
-    container.textContent = '';
-
-    const camelUrl = getCamelCamelCamelUrl(pageUrl);
-    if (camelUrl === null) {
-      return;
-    }
-
-    const camelLink = document.createElement('a');
-    camelLink.href = camelUrl;
-    camelLink.target = '_blank';
-    camelLink.rel = 'noopener noreferrer';
-    camelLink.textContent = 'View Price History on CamelCamelCamel';
-    container.appendChild(camelLink);
+  function clearRankResults(): void {
+    const links = document.getElementById('links');
+    links?.replaceChildren();
   }
 
-  async function initializePopup(): Promise<void> {
-    applySavedTheme();
-    wireThemeToggle();
+  function clearAllResults(): void {
+    clearRankResults();
+    const signals = document.getElementById('signals');
+    const reviewSummary = document.getElementById('review-summary');
+    const offerWarnings = document.getElementById('offer-warnings');
+    if (signals instanceof HTMLElement) {
+      signals.hidden = true;
+    }
+    if (reviewSummary instanceof HTMLElement) {
+      reviewSummary.hidden = true;
+    }
+    offerWarnings?.replaceChildren();
+  }
 
-    const linksContainer = document.getElementById('links');
-    const camelContainer = document.getElementById('camel-link-container');
+  function isAmazonParty(value: string): boolean {
+    return /\bamazon(?:\.[a-z.]+)?\b/i.test(value);
+  }
 
-    if (!(linksContainer instanceof HTMLElement) || !(camelContainer instanceof HTMLElement)) {
+  function renderSignals(
+    review: BsrReviewSummary | null,
+    offer: BsrOfferSummary | null
+  ): void {
+    const reviewRow = document.getElementById('review-summary');
+    const signals = document.getElementById('signals');
+    const lowConfidence = document.getElementById('low-confidence');
+    const offerWarnings = document.getElementById('offer-warnings');
+    if (
+      !(signals instanceof HTMLElement) ||
+      !(reviewRow instanceof HTMLElement) ||
+      !(lowConfidence instanceof HTMLElement) ||
+      !(offerWarnings instanceof HTMLElement)
+    ) {
       return;
     }
+
+    reviewRow.hidden = review === null;
+    if (review !== null) {
+      setText('review-rating', `${review.rating.toFixed(1)} ★`);
+      setText(
+        'review-count',
+        `(${review.ratingCount.toLocaleString()})`
+      );
+      reviewRow.title =
+        `${review.rating.toFixed(1)} out of 5 from ` +
+        `${review.ratingCount.toLocaleString()} ` +
+        `${review.ratingCount === 1 ? 'rating' : 'ratings'}`;
+      lowConfidence.hidden = review.ratingCount >= LOW_CONFIDENCE_RATING_COUNT;
+      lowConfidence.title = `Fewer than ${LOW_CONFIDENCE_RATING_COUNT} ratings`;
+    }
+
+    const warningMessages: string[] = [];
+    if (offer?.soldBy !== null && offer?.soldBy !== undefined && !isAmazonParty(offer.soldBy)) {
+      warningMessages.push(`Sold by ${offer.soldBy}`);
+    }
+    if (
+      offer?.shipsFrom !== null &&
+      offer?.shipsFrom !== undefined &&
+      !isAmazonParty(offer.shipsFrom)
+    ) {
+      warningMessages.push(`Ships from ${offer.shipsFrom}`);
+    }
+
+    offerWarnings.replaceChildren();
+    for (const message of warningMessages) {
+      const warning = document.createElement('div');
+      warning.className = 'signal-row offer-warning';
+      warning.textContent = message;
+      offerWarnings.appendChild(warning);
+    }
+
+    signals.hidden = warningMessages.length === 0;
+  }
+
+  function renderFooter(response: GetBsrDataResponse): void {
+    const camelLink = document.getElementById('camel-link');
+    if (camelLink instanceof HTMLAnchorElement) {
+      const camelUrl = getCamelCamelCamelUrl(response.pageUrl);
+      camelLink.hidden = camelUrl === null;
+      if (camelUrl !== null) {
+        camelLink.href = camelUrl;
+      }
+    }
+
+  }
+
+  function renderResponse(response: GetBsrDataResponse): void {
+    const status = document.getElementById('status');
+    renderFooter(response);
+
+    if (!response.isAmazonProductPage) {
+      clearAllResults();
+      renderStatus('Open an Amazon product page to scan its rankings.', 'empty');
+      return;
+    }
+
+    renderSignals(response.review, response.offer);
+
+    if (response.links.length === 0) {
+      clearRankResults();
+      renderStatus('No Best Sellers Rank was exposed for this product.', 'empty');
+      return;
+    }
+
+    if (status instanceof HTMLElement) {
+      status.hidden = true;
+    }
+    renderLinks(response.links);
+  }
+
+  async function requestBsrData(tabId: number): Promise<GetBsrDataResponse | null> {
+    try {
+      const response: unknown = await chrome.tabs.sendMessage(tabId, GET_BSR_DATA_REQUEST);
+      return isGetBsrDataResponse(response) ? response : null;
+    } catch {
+      return null;
+    }
+  }
+
+  async function scanActiveTab(): Promise<void> {
+    const refreshButton = document.getElementById('refresh-button');
+    if (refreshButton instanceof HTMLButtonElement) {
+      refreshButton.disabled = true;
+      refreshButton.classList.add('is-scanning');
+    }
+    renderStatus('Scanning product details…', 'loading');
 
     const [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });
-    if (activeTab?.id == null) {
-      linksContainer.textContent = 'Not available on this page.';
+    const response = activeTab?.id === undefined ? null : await requestBsrData(activeTab.id);
+
+    if (refreshButton instanceof HTMLButtonElement) {
+      refreshButton.disabled = false;
+      refreshButton.classList.remove('is-scanning');
+    }
+
+    if (response === null) {
+      clearAllResults();
+      renderStatus('This page is not available to the extension.', 'error');
       return;
     }
 
-    chrome.tabs.sendMessage(activeTab.id, GET_BSR_DATA_REQUEST, (response) => {
-      const responseValue: unknown = response;
-
-      if (chrome.runtime.lastError || !isGetBsrDataResponse(responseValue)) {
-        linksContainer.textContent = 'Available only on Amazon product pages.';
-        camelContainer.textContent = '';
-        return;
-      }
-
-      if (!responseValue.isAmazonProductPage) {
-        linksContainer.textContent = 'Open an Amazon product page to view BSR links.';
-        renderCamelLink(camelContainer, responseValue.pageUrl);
-        return;
-      }
-
-      renderLinks(linksContainer, responseValue.links, responseValue.pageUrl);
-      renderCamelLink(camelContainer, responseValue.pageUrl);
-    });
+    renderResponse(response);
   }
 
   document.addEventListener('DOMContentLoaded', () => {
-    void initializePopup();
+    const refreshButton = document.getElementById('refresh-button');
+    refreshButton?.addEventListener('click', () => {
+      void scanActiveTab();
+    });
+    void scanActiveTab();
   });
 })();

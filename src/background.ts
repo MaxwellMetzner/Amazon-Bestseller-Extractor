@@ -1,7 +1,8 @@
 ((): void => {
   const manifest = chrome.runtime.getManifest();
   const CONTENT_SCRIPT_HOST_PATTERN = /^\*:\/\/([^/]+)\/\*$/;
-  const BADGE_BACKGROUND_COLOR = manifest.action?.default_badge_background_color ?? '#FF0000';
+  const PRODUCT_PATHS = ['/dp/', '/gp/product/'] as const;
+  const BADGE_BACKGROUND_COLOR = manifest.action?.default_badge_background_color ?? '#4F46E5';
 
   const tabState = new Map<number, BsrTabState>();
 
@@ -39,17 +40,20 @@
     chrome.action.disable();
 
     chrome.declarativeContent.onPageChanged.removeRules(undefined, () => {
-      const rules: chrome.events.Rule[] = amazonHosts.map((host) => ({
-        conditions: [
-          new chrome.declarativeContent.PageStateMatcher({
-            pageUrl: {
-              hostEquals: host,
-              schemes: ['http', 'https']
-            }
-          })
-        ],
-        actions: [new chrome.declarativeContent.ShowAction()]
-      }));
+      const rules: chrome.events.Rule[] = amazonHosts.flatMap((host) =>
+        PRODUCT_PATHS.map((path) => ({
+          conditions: [
+            new chrome.declarativeContent.PageStateMatcher({
+              pageUrl: {
+                hostEquals: host,
+                pathContains: path,
+                schemes: ['http', 'https']
+              }
+            })
+          ],
+          actions: [new chrome.declarativeContent.ShowAction()]
+        }))
+      );
 
       if (rules.length > 0) {
         chrome.declarativeContent.onPageChanged.addRules(rules);
@@ -57,9 +61,25 @@
     });
   }
 
+  function formatBadgeRank(rank: number): string {
+    if (rank < 1000) {
+      return String(rank);
+    }
+    if (rank < 10_000) {
+      return `${(rank / 1000).toFixed(1).replace('.0', '')}K`;
+    }
+    if (rank < 1_000_000) {
+      return `${Math.floor(rank / 1000)}K`;
+    }
+    if (rank < 10_000_000) {
+      return `${(rank / 1_000_000).toFixed(1).replace('.0', '')}M`;
+    }
+    return `${Math.floor(rank / 1_000_000)}M`;
+  }
+
   function setBadge(tabId: number, isVisible: boolean, lowestRank: number | null = null): void {
     if (isVisible) {
-      const badgeText = lowestRank === null ? ' ' : String(lowestRank);
+      const badgeText = lowestRank === null ? ' ' : formatBadgeRank(lowestRank);
 
       chrome.action.setBadgeText({
         text: badgeText,

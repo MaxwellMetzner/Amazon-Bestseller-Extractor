@@ -1,8 +1,8 @@
 {
   "name": "amazon-bestseller-extractor",
-  "version": "1.0.0",
+  "version": "2.1.1",
   "private": true,
-  "description": "TypeScript build tooling for the Amazon BSR Chrome extension.",
+  "description": "A compact Amazon Best Sellers Rank scanner for Chrome.",
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc --noEmit -p tsconfig.json",

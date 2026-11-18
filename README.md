@@ -2,14 +2,20 @@
 
 > A focused Chrome extension for reading Amazon Best Sellers Rank data directly from product pages, without asking for access to the rest of the web.
 
-Amazon Bestseller Extractor watches supported Amazon product pages, surfaces the strongest Best Sellers Rank as a toolbar badge, and opens a compact popup with the full category breakdown.
+Amazon Bestseller Extractor watches supported Amazon product pages, surfaces the strongest Best Sellers Rank as a toolbar badge, and opens an information-dense popup with the full category breakdown.
 
 ## Highlights
 
 - Shows the best BSR value as a toolbar badge when rank data exists.
-- Lists every detected BSR category and link in a clean popup.
+- Lists every detected BSR category in a compact, rank-sorted view.
+- Scans both the live page and, when needed, the current page HTML so lazy product details do not require manual scrolling.
+- Re-scans automatically when Amazon inserts product details into the page.
+- Collapses Amazon's redundant “See Top 100 in …” and plain category links into one category row.
+- Shows the customer rating and rating count, with a low-confidence warning only for small samples.
+- Flags known third-party sellers or fulfillment while staying quiet for Amazon-supplied items.
 - Adds a quick CamelCamelCamel shortcut for the current ASIN.
 - Supports multiple Amazon storefronts.
+- Follows the operating system light or dark theme.
 - Stays disabled outside supported Amazon domains.
 - Avoids broad page access permissions.
 
@@ -17,15 +23,17 @@ Amazon Bestseller Extractor watches supported Amazon product pages, surfaces the
 
 1. Open a supported Amazon storefront.
 2. Visit a product page with a `/dp/` or `/gp/product/` URL.
-3. The extension scans the page for Best Sellers Rank data.
-4. If rank data exists, the toolbar badge shows the best rank found.
-5. Click the extension icon to open the full BSR breakdown.
+3. The extension scans the live page for semantic Amazon bestseller links rather than depending on one exact product-details layout.
+4. If the rank is not in the rendered DOM yet, opening the popup also scans the HTML returned for that same product URL.
+5. A document-wide observer picks up details that Amazon inserts later as the page changes or scrolls.
+6. If rank data exists, the toolbar badge shows the best rank found.
+7. Click the extension icon to open the full BSR breakdown.
 
 ## What You See
 
 ### Toolbar badge
 
-The red badge shows the best available rank on the page, meaning the lowest numeric rank found across all categories.
+The orange badge shows the best available rank on the page, meaning the lowest numeric rank found across all categories. Large values are compacted to fit the toolbar, such as `1.2K` or `3M`.
 
 - Badge visible: rank data was found on the current product page.
 - No badge: the page is not a supported Amazon product page, or Amazon did not expose BSR data.
@@ -34,9 +42,13 @@ The red badge shows the best available rank on the page, meaning the lowest nume
 
 The popup includes:
 
-- A card list of detected BSR categories and links.
+- The customer rating and rating count in the header when available.
+- A low-confidence notice when fewer than 50 ratings are available.
+- Conditional third-party seller and shipping notices.
+- A dense list of detected BSR categories and links.
+- A manual re-scan control.
 - A direct CamelCamelCamel link for the current product.
-- Three built-in visual themes: Amazon, Dark, and Slate.
+- Automatic light and dark themes based on the system setting.
 
 ## Permission Model
 
@@ -46,6 +58,7 @@ This project is intentionally scoped down.
 - It only lights up on supported Amazon storefront domains.
 - Content scripts run only on supported Amazon domains.
 - The popup reads data from the Amazon content script instead of injecting code into arbitrary active tabs.
+- If the live page has no rank data yet, the content script makes one same-origin request for the current product URL and parses that HTML locally.
 - No extracted data is sent to external servers.
 
 ## Supported Amazon Domains
@@ -93,10 +106,13 @@ Chrome extensions do not execute TypeScript files directly. This project now kee
 
 If you change any TypeScript source, rebuild before reloading the unpacked extension in Chrome.
 
+The repository also includes small browser fixtures under `tests/dp/` for
+checking rank association, sorting, deduplication, and the page-source fallback.
+
 ## Privacy
 
-- Reads only the currently open supported Amazon page.
-- Extracts BSR links from the DOM already present in the page.
+- Reads only the currently open supported Amazon product page.
+- Extracts BSR links from the live DOM and, as a fallback, the HTML for that same Amazon product URL.
 - Sends nothing to a backend, database, or third-party API.
 - Does not request broad temporary access to every site you browse.
 
@@ -110,5 +126,4 @@ If you change any TypeScript source, rebuild before reloading the unpacked exten
 ## Roadmap Ideas
 
 - Add storefront coverage for additional Amazon domains if needed.
-- Improve extraction resilience for alternate Amazon product layouts.
-- Add lightweight test fixtures for multiple product page formats.
+- Automate the browser fixtures in CI.

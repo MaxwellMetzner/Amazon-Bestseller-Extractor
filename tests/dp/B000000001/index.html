@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Extractor fixture</title>
+  <style>pre { white-space: pre-wrap; overflow-wrap: anywhere; }</style>
+  <script>
+    window.__messageListener = null;
+    window.chrome = {
+      runtime: {
+        sendMessage: () => Promise.resolve(),
+        onMessage: {
+          addListener: (listener) => {
+            window.__messageListener = listener;
+          }
+        }
+      }
+    };
+  </script>
+</head>
+<body>
+  <div id="averageCustomerReviews">
+    <span id="acrPopover" title="4.6 out of 5 stars"></span>
+    <span id="acrCustomerReviewText">12 ratings</span>
+  </div>
+  <div id="tabular-buybox">
+    <div tabular-attribute-name="Ships from">Amazon.com</div>
+    <div tabular-attribute-name="Sold by">Example Seller</div>
+  </div>
+  <table>
+    <tr>
+      <th class="prodDetSectionEntry">Best Sellers Rank</th>
+      <td>
+        <span>#1,234 in <a href="/gp/bestsellers/books/1">See Top 100 in Books</a></span>
+        <span>#1,234 in <a href="/gp/bestsellers/books/1">Books</a></span>
+        <span>#56 in <a href="/gp/bestsellers/books/2">E-commerce</a></span>
+      </td>
+    </tr>
+  </table>
+  <ul id="detailBulletsWrapper_feature_div">
+    <li>Best Sellers Rank: #7 in <a href="/gp/bestsellers/books/3">Retail Books</a></li>
+    <li>#7 in <a href="/gp/bestsellers/books/3">Retail Books</a></li>
+  </ul>
+  <script src="../../../content.js"></script>
+  <script>
+    const result = document.createElement('pre');
+    result.id = 'result';
+    let scanResponse = null;
+    window.__messageListener({ type: 'GET_BSR_DATA' }, {}, (response) => {
+      scanResponse = response;
+    });
+    result.textContent = JSON.stringify({ scanResponse });
+    document.body.replaceChildren(result);
+  </script>
+</body>
+</html>

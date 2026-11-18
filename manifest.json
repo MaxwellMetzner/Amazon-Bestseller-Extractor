@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Amazon BSR Extractor",
-  "version": "1.0",
-  "description": "Extracts Best Sellers Rank links from Amazon product pages.",
+  "version": "2.1.1",
+  "description": "Finds and summarizes Best Sellers Rank data on Amazon product pages.",
   "permissions": ["declarativeContent"],
   "background": {
     "service_worker": "background.js"
@@ -10,7 +10,7 @@
   "action": {
     "default_state": "disabled",
     "default_popup": "popup.html",
-    "default_badge_background_color": "#FF0000"
+    "default_badge_background_color": "#4F46E5"
   },
   "content_scripts": [
     {

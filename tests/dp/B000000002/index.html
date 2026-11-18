@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Page-source fallback fixture</title>
+  <style>pre { white-space: pre-wrap; overflow-wrap: anywhere; }</style>
+  <script>
+    window.__messageListener = null;
+    window.chrome = {
+      runtime: {
+        sendMessage: () => Promise.resolve(),
+        onMessage: {
+          addListener: (listener) => {
+            window.__messageListener = listener;
+          }
+        }
+      }
+    };
+  </script>
+</head>
+<body>
+  <div id="fixture-details">
+    <ul>
+      <li>Best Sellers Rank: #42 in <a href="/gp/bestsellers/books/fallback">Fetched Books</a></li>
+    </ul>
+  </div>
+  <script>
+    document.getElementById('fixture-details').remove();
+  </script>
+  <script src="../../../content.js"></script>
+  <script>
+    const result = document.createElement('pre');
+    result.id = 'result';
+    document.body.replaceChildren(result);
+    window.__messageListener({ type: 'GET_BSR_DATA', refresh: true }, {}, (response) => {
+      result.textContent = JSON.stringify(response);
+    });
+  </script>
+</body>
+</html>
